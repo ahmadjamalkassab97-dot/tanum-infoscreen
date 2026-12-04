@@ -81,9 +81,37 @@ async function move(id,dir){let i=items.findIndex(x=>x.id===id),j=i+dir;if(j<0||
 function openTV(){window.open('/','_blank')}
 if(token){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');load();loadTicker()}
 `)}
+const ACCESS_PASSWORD="Larinleen1989";
+const ACCESS_COOKIE="tanum_screen_access";
+const ACCESS_COOKIE_PAYLOAD="tanum-infoscreen-access-v1";
+const b64url=(bytes)=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+async function accessSignature(){
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(ACCESS_PASSWORD),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ return b64url(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(ACCESS_COOKIE_PAYLOAD)));
+}
+async function hasScreenAccess(request){
+ const cookie=request.headers.get("Cookie")||"";
+ const match=cookie.match(new RegExp("(?:^|;\\s*)"+ACCESS_COOKIE+"=([^;]+)"));
+ if(!match)return false;
+ const expected=await accessSignature();
+ return match[1]===expected;
+}
+function accessPage(error=""){
+ return new Response(`<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Åtkomst krävs</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#071a32;font-family:Arial,sans-serif;color:#142033}.card{width:min(92vw,420px);background:#fff;border-radius:18px;padding:30px;box-shadow:0 12px 40px #0003}h1{margin:0 0 8px;color:#102b50;font-size:25px}p{color:#64748b;margin:0 0 22px}.field{width:100%;padding:14px;border:1px solid #cbd5e1;border-radius:10px;font-size:18px}button{width:100%;margin-top:14px;padding:14px;border:0;border-radius:10px;background:#1760c5;color:#fff;font-size:17px;font-weight:700}.error{color:#c62828;margin-top:12px}</style></head><body><form class="card" method="post" action="/_access"><h1>Tanum InfoScreen</h1><p>Ange lösenord för att öppna skärmen.</p><input class="field" type="password" name="password" placeholder="Lösenord" autocomplete="current-password" required autofocus><button type="submit">Öppna skärmen</button>${error?`<div class="error">${html(error)}</div>`:""}</form></body></html>`,{status:200,headers:{"content-type":"text/html;charset=utf-8","cache-control":"no-store, no-cache, must-revalidate","x-robots-tag":"noindex, nofollow"}});
+}
 export default {
  async fetch(request,env){
   const url=new URL(request.url),path=url.pathname;
+  if(path==="/_access"&&request.method==="POST"){
+   let password="";try{const form=await request.formData();password=String(form.get("password")||"")}catch{}
+   if(password!==ACCESS_PASSWORD)return accessPage("Fel lösenord. Försök igen.");
+   const signature=await accessSignature();
+   return new Response(null,{status:303,headers:{"location":"/","set-cookie":`${ACCESS_COOKIE}=${signature}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict`,"cache-control":"no-store"}});
+  }
+  if(!await hasScreenAccess(request)){
+   if(path==="/")return accessPage();
+   return json({error:"Åtkomst nekad. Ange lösenord på webbplatsens startsida."},401);
+  }
   if(path==="/")return new Response(tvPage(),{headers:{"content-type":"text/html;charset=utf-8","cache-control":"no-store, no-cache, must-revalidate"}});
   if(path==="/admin"||path==="/admin/")return new Response(adminPage(),{headers:{"content-type":"text/html;charset=utf-8","cache-control":"no-store, no-cache, must-revalidate"}});
   if(path==="/api/weather"&&request.method==="GET"){
