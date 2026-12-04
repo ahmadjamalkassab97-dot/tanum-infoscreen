@@ -81,7 +81,7 @@ async function move(id,dir){let i=items.findIndex(x=>x.id===id),j=i+dir;if(j<0||
 function openTV(){window.open('/','_blank')}
 if(token){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');load();loadTicker()}
 `)}
-const ACCESS_PASSWORD="Larinleen1989";
+const ACCESS_PASSWORD="Kassab1989";
 const ACCESS_COOKIE="tanum_screen_access";
 const ACCESS_COOKIE_PAYLOAD="tanum-infoscreen-access-v1";
 const b64url=(bytes)=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
